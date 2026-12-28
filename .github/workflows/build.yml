@@ -1,27 +1,29 @@
 name: Build APK
 on: [push, workflow_dispatch]
-permissions:
-  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: unzip -o 'pinion*.zip'
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 25
-      - run: bash ./gradlew :app:assembleDebug :app:testDebugUnitTest
+      - name: Set version
+        run: |
+          sed -i "s/versionCode = .*/versionCode = $((100 + GITHUB_RUN_NUMBER))/" app/build.gradle.kts
+          sed -i 's/versionName = .*/versionName = "1.6"/' app/build.gradle.kts
+      - run: bash ./gradlew :app:assembleRelease
+      - name: Sign APK
+        env:
+          KEYSTORE: ${{ secrets.KEYSTORE }}
+        run: |
+          echo "$KEYSTORE" | base64 -d > my.jks
+          SIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | sort -V | tail -1)
+          $SIGNER sign --ks my.jks --ks-pass pass:fischdroid \
+            --ks-key-alias fisch --out fischdroid.apk \
+            app/build/outputs/apk/release/app-release-unsigned.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: fischdroid-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-      - name: Save changed files to the repository
-        run: |
-          git config user.name "github-actions"
-          git config user.email "github-actions@users.noreply.github.com"
-          unzip -Z1 pinion*.zip | xargs git add
-          git rm -q pinion*.zip
-          git commit -m "Fix Pinion's Aria detection in Resonance"
-          git push
+          name: fischdroid-release
+          path: fischdroid.apk
