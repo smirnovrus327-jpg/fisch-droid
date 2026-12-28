@@ -15,6 +15,7 @@ jobs:
         run: |
           sed -i "s/versionCode = .*/versionCode = $((100 + GITHUB_RUN_NUMBER))/" app/build.gradle.kts
           sed -i 's/versionName = .*/versionName = "1.6"/' app/build.gradle.kts
+          sed -i 's/applicationId = .*/applicationId = "io.github.smirnovrus327.fischdroid"/' app/build.gradle.kts
       - run: bash ./gradlew :app:assembleRelease
       - name: Sign APK
         env:
