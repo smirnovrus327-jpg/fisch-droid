@@ -1,0 +1,27 @@
+name: Build APK
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -o 'pinion*.zip'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - run: bash ./gradlew :app:assembleDebug :app:testDebugUnitTest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fischdroid-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Save changed files to the repository
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          unzip -Z1 pinion*.zip | xargs git add
+          git rm -q pinion*.zip
+          git commit -m "Fix Pinion's Aria detection in Resonance"
+          git push
