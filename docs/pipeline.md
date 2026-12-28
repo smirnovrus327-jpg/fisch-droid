@@ -36,7 +36,7 @@ In the minigame the profile's `MinigameAnalyzer` + `RodPolicy` + `BarController`
   6 missed frames before reporting nothing.
 - `PINION_ARIA` targets the lowest detected note (the analyzer reports notes in the lead band above
   the track, or from the top of the frame in Resonance), falls back to the fish, and `NoteFirstTarget`
-  holds the bar's current centre in Resonance when no note is visible.
+  in Resonance with no note visible holds the last note's x, or the bar's current centre before the first note.
 
 Each rod's target rule and hold state live in its `RodPolicy` (`control/RodPolicy.kt`), not in the
 pipeline: adding a rod is one `RodProfile` entry and one `Rod(detector, policy)` line in

@@ -73,11 +73,12 @@ fixed-width edge pairing.
   cyan-to-purple run scores ~3000, while the flat track/bar fill, the weak bar border and flat notes
   are rejected. The run is measured wherever it sits in the column, so a loosely calibrated track
   region with extra space above the track does not hide it.
-- Bar: scans `track.y + 3 .. track.y + track.height - 6` and counts pale-cyan border or red-flash
-  columns. Columns present for at least two-thirds of the rows are the bar's extent, so floating
-  notes and the fish pill do not widen it. Red flash: `r > 180 && r-g > 55 && r-b > 50`. A result
-  narrower than `max(16, track.width / 8)` is rejected and falls back to the held bar, so a few
-  bright fill columns passing the border test cannot become a 2 px bar.
+- Bar (`PinionBarFinder`): scans `track.y + 3 .. track.y + track.height - 6` and counts
+  pale-cyan border or red-flash columns (`r > 180 && r-g > 55 && r-b > 50`). Columns present for
+  two-thirds of the rows give a bar if it is at least `max(16, track.width / 8)` wide. Otherwise a
+  narrow pass drops periwinkle note pixels, accepts `max(8, track.width / 22)` and rejects a jump
+  of more than `track.width / 6` from the recent bar. In Resonance and for 90 frames after it, that
+  pass also takes dimmer border/red colours and half of the rows. A miss falls back to the held bar.
 - Notes: brighter periwinkle glyphs (`b > 235 && g > 185 && r > 155 && b-r > 35 && b-g > 20`) in
   the band `track.y - 0.70h .. track.y - 0.075h`, grouped into glyph runs of at least
   `max(8, w/160)` and at most `max(48, w/16)` px. The band is sampled every
@@ -86,8 +87,9 @@ fixed-width edge pairing.
   (`max(step, max(2, w/480))`) so sampled columns of one glyph stay in one run. The band excludes
   the bird directly above the track and starts high enough for a far-side note but not so high that
   the macro abandons the fish for notes that are still far away. In Resonance the top edge is `0`
-  and the bottom edge rises to `track.y - 0.16h`, so notes are taken as soon as they appear while
-  the bird's static decorative notes are ignored.
+  and the bottom edge is `track.y - 0.06h`. Below `track.y - 0.16h` `PinionNoteGate` accepts only
+  notes tracked from higher up that keep falling, so the bird's static decorative notes are
+  ignored. Columns are split into vertically separate notes in Resonance.
 - The detector copies only the track ROI (plus the gradient-fish headroom above it) into a reusable
   array; note and resonance bands are read straight from `FramePixels` with its row stride.
 - Resonance: mean of the bottom band (`10-90%` x, `86-97%` y, below the track) has `avgB > 95`,
@@ -136,7 +138,7 @@ u = positionGain * (targetX - barX) - velocityGain * (barV - targetV)
 ```
 
 The pipeline chooses `targetX`: the fish for `GENERIC` and `RUINOUS_OAUTH`; the lowest note, else
-the fish, else the bar's current centre in Resonance for `PINION_ARIA`. `decide(targetX, ...)`
+the fish; in Resonance with no note the last note's x, else the bar's current centre, for `PINION_ARIA`. `decide(targetX, ...)`
 resets the target velocity when the target jumps more than `track.width * 0.05`, so switching from
 a fish to a note is displacement, not a derivative spike.
 

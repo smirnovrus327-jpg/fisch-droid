@@ -51,12 +51,13 @@ class MinigameLayoutTest {
     }
 
     @Test
-    fun resonanceBandEndsHigherThanTheNormalBand() {
+    fun resonanceBandEndsCloserToTheTrackThanTheNormalBand() {
         val normal = MinigameLayout.noteBandBottomY(880, 1080, resonance = false)
         val resonance = MinigameLayout.noteBandBottomY(880, 1080, resonance = true)
-        assertTrue(resonance < normal)
+        assertTrue(resonance > normal)
         assertEquals(880 - 81, normal)
-        assertEquals(880 - 172, resonance)
+        assertEquals(880 - 64, resonance)
+        assertEquals(880 - 172, MinigameLayout.noteBandGateY(880, 1080))
     }
 
     @Test

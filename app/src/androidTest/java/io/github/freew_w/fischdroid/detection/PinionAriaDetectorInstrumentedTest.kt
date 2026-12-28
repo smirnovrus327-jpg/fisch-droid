@@ -74,9 +74,9 @@ class PinionAriaDetectorInstrumentedTest {
 
     @Test
     fun resonanceIgnoresTheBirdsDecorativeNotes() {
-        // In a 600 px frame with the track at y=200, Resonance ends the note band at y=104 while
-        // the normal band reaches y=155. A static decorative note at y=140..170 must be ignored in
-        // Resonance but a falling note at y=50..80 must still be found.
+        // In a 600 px frame with the track at y=200, the Resonance gate is at y=104 while the
+        // normal band reaches y=155. A static decorative note at y=140..170, never seen above the
+        // gate, must be ignored in Resonance but a falling note at y=50..80 must still be found.
         val spec = DetectionSpec(TrackGeometry(0, 200, width, 30, 0f), 0)
         val resonance = PinionAriaDetector().detect(
             FramePixels.fromBitmap(resonanceFrame(decorative = true, resonance = true)), spec

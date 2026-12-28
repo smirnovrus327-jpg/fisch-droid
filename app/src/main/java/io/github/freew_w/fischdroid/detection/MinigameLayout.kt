@@ -6,14 +6,17 @@ import kotlin.math.min
 /**
  * Vertical layout around the calibrated track, shared by the detectors and the detection HUD.
  *
- * The stretch of screen between the bottom of the note band and the top of the fish headroom is
- * never scanned, so the HUD can draw its fish/bar/note markers there without becoming part of the
+ * Outside Resonance, the stretch between the bottom of the note band and the top of the fish
+ * headroom is never scanned (the Resonance band reaches a few pixels into it), so the HUD can draw its fish/bar/note markers there without becoming part of the
  * next captured frame's detections.
  */
 object MinigameLayout {
     const val NOTE_BAND_TOP_FRACTION = 0.70f
     const val NOTE_BAND_BOTTOM_FRACTION = 0.075f
-    const val NOTE_BAND_BOTTOM_FRACTION_RESONANCE = 0.16f
+    const val NOTE_BAND_BOTTOM_FRACTION_RESONANCE = 0.06f
+
+    /** Resonance notes below this line must have been tracked from above, see PinionNoteGate. */
+    const val NOTE_GATE_FRACTION_RESONANCE = 0.16f
 
     /** Rows the fish fallback may scan just above the calibrated track. */
     fun fishHeadroom(trackHeight: Int): Int = max(2, trackHeight / 8)
@@ -31,6 +34,9 @@ object MinigameLayout {
         }
         return min(frameHeight - 1, trackY - (frameHeight * fraction).toInt())
     }
+
+    fun noteBandGateY(trackY: Int, frameHeight: Int): Int =
+        trackY - (frameHeight * NOTE_GATE_FRACTION_RESONANCE).toInt()
 
     /**
      * Centre y of the HUD lane: the midpoint of the unscanned gutter above the track. [halfHeightPx]

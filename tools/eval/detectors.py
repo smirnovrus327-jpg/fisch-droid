@@ -328,7 +328,7 @@ def _pinion_notes(frame, track, resonance):
     H, W = frame.shape[:2]
     x, y, w = track["x"], track["y"], track["w"]
     y0 = 0 if resonance else max(0, y - int(0.70 * H))
-    y1 = min(H - 1, y - int((0.16 if resonance else 0.075) * H))
+    y1 = min(H - 1, y - int((0.06 if resonance else 0.075) * H))
     notes = []
     if y1 <= y0:
         return notes

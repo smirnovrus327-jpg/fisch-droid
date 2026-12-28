@@ -7,9 +7,7 @@ import kotlin.math.min
  * Detector for the Pinion's Aria rod.
  *
  * The rod changes the bar's width with its Control stat, so the bar cannot be found with the
- * generic detector's fixed-width edge pairing. Instead both of its tall vertical borders are
- * counted, and the bar's extent is the range of columns that carry a border. During a missed note
- * the border and fill flash red, which is handled by the same column count.
+ * generic detector's fixed-width edge pairing. [PinionBarFinder] counts its border columns.
  *
  * The rod also drops notes over the track and enters a Resonance state. Notes are only returned
  * once they are in the lead band near the track; the bird sprite lives inside the excluded gap
@@ -31,12 +29,17 @@ class PinionAriaDetector : MinigameAnalyzer {
         const val RESONANCE_Y_END_FRACTION = 0.97f
         const val RESONANCE_SAMPLE_STEP = 12
         const val MAX_MISSED_FRAMES = 3
+
+        /** Frames after Resonance during which the shrunken bar still gets the relaxed pass. */
+        const val RELAXED_BAR_FRAMES = 90
     }
 
     private var lastFish: Fish? = null
     private var lastBar: Bar? = null
     private var fishMisses = 0
     private var barMisses = 0
+    private var relaxedBarFrames = 0
+    private val noteGate = PinionNoteGate()
     private var trackPixels = IntArray(0)
 
     override fun detect(frame: FramePixels, spec: DetectionSpec): MinigameObservation {
@@ -62,8 +65,10 @@ class PinionAriaDetector : MinigameAnalyzer {
         frame.copyRegion(roiX0, roiY0, roiW, roiH, trackPixels)
 
         val fish = findFish(trackPixels, roiX0, roiY0, roiW, roiH, track)
-        val bar = findBar(trackPixels, roiX0, roiY0, roiW, roiH, track)
         val resonance = isResonance(frame, width, height, track)
+        relaxedBarFrames =
+            if (resonance) RELAXED_BAR_FRAMES else max(0, relaxedBarFrames - 1)
+        val bar = findBar(trackPixels, roiX0, roiY0, roiW, roiH, track)
         val notes = findNotes(frame, width, height, track, resonance)
 
         return MinigameObservation(
@@ -235,36 +240,21 @@ class PinionAriaDetector : MinigameAnalyzer {
         val y2 = min(roiY0 + roiH - 1, track.y + track.height - BAR_BOTTOM_INSET)
         if (x1 > x2 || y1 > y2) return fallbackBar()
 
-        val counts = IntArray(x2 - x1 + 1)
-        for (y in y1..y2) {
-            val rowBase = (y - roiY0) * roiW - roiX0
-            for (x in x1..x2) {
-                val color = pixels[rowBase + x]
-                if (isBarBorderPixel(color) || isRedBarPixel(color)) counts[x - x1]++
-            }
-        }
-
-        // A bar border spans the whole sampled height; a note glyph only clips the track, so a
-        // two-thirds threshold keeps notes from extending the bar's bounds.
-        val threshold = max(4, (y2 - y1 + 1) * 2 / 3)
-        var minX = -1
-        var maxX = -1
-        for (i in counts.indices) {
-            if (counts[i] >= threshold) {
-                if (minX < 0) minX = i
-                maxX = i
-            }
-        }
-
-        // A bar is a wide rounded rectangle; a couple of bright fill columns passing the border
-        // test (or one border hidden by the fish marker) must not be reported as a 2 px bar.
-        val minWidth = max(16, track.width / 8)
-        if (minX < 0 || maxX - minX + 1 < minWidth) return fallbackBar()
+        val found = PinionBarFinder.find(
+            pixels = pixels,
+            roiX0 = roiX0,
+            roiY0 = roiY0,
+            roiW = roiW,
+            columns = x1..x2,
+            rows = y1..y2,
+            trackWidth = track.width,
+            previous = lastBar.takeIf { barMisses <= MAX_MISSED_FRAMES },
+            relaxed = relaxedBarFrames > 0,
+        ) ?: return fallbackBar()
 
         barMisses = 0
-        val bar = Bar(x1 + minX, x1 + maxX)
-        lastBar = bar
-        return bar
+        lastBar = found
+        return found
     }
 
     private fun fallbackBar(): Bar? {
@@ -331,10 +321,15 @@ class PinionAriaDetector : MinigameAnalyzer {
             if (runStart < 0) return
             val runWidth = runEnd - runStart + 1
             if (runWidth in minWidth..maxWidth && runCount > 0) {
-                notes += Note(
-                    x = x1 + (runStart + runEnd) / 2,
-                    y = runSumY / runCount,
-                )
+                val x = x1 + (runStart + runEnd) / 2
+                if (resonance) {
+                    // The low band also holds the decorative notes: a falling note above one
+                    // must not be averaged with it.
+                    val columns = (x1 + runStart)..(x1 + runEnd)
+                    clusterRows(frame, columns, y1..y2, step).forEach { notes += Note(x, it) }
+                } else {
+                    notes += Note(x = x, y = runSumY / runCount)
+                }
             }
             runStart = -1
             runEnd = -1
@@ -353,9 +348,41 @@ class PinionAriaDetector : MinigameAnalyzer {
         }
         flush()
 
-        return notes
+        val gateY = MinigameLayout.noteBandGateY(track.y, frameHeight)
+        return noteGate.filter(notes, gateY, frameWidth, frameHeight, resonance)
             .sortedByDescending { it.y }
             .take(NOTE_MAX_GROUPS)
+    }
+
+    /** Centre y of each vertically separate group of note pixels in [columns]. */
+    private fun clusterRows(
+        frame: FramePixels,
+        columns: IntRange,
+        rows: IntRange,
+        step: Int,
+    ): List<Int> {
+        val maxGap = max(2 * step, frame.height / 180)
+        val centers = mutableListOf<Int>()
+        var sum = 0L
+        var count = 0
+        var lastY = -1
+        for (y in rows step step) {
+            var hits = 0
+            for (x in columns step step) {
+                if (isNotePixel(frame.pixels[y * frame.stride + x])) hits++
+            }
+            if (hits == 0) continue
+            if (count > 0 && y - lastY > maxGap) {
+                centers += (sum / count).toInt()
+                sum = 0L
+                count = 0
+            }
+            sum += y.toLong() * hits
+            count += hits
+            lastY = y
+        }
+        if (count > 0) centers += (sum / count).toInt()
+        return centers
     }
 
     private fun isResonance(
@@ -415,20 +442,6 @@ class PinionAriaDetector : MinigameAnalyzer {
         return b >= 215 && g >= 140 && r <= 220
     }
 
-    private fun isBarBorderPixel(color: Int): Boolean {
-        val r = redOf(color)
-        val g = greenOf(color)
-        val b = blueOf(color)
-        return r >= 175 && g >= 205 && b >= 235
-    }
-
-    private fun isRedBarPixel(color: Int): Boolean {
-        val r = redOf(color)
-        val g = greenOf(color)
-        val b = blueOf(color)
-        return r > 180 && r - g > 55 && r - b > 50
-    }
-
     private fun isNotePixel(color: Int): Boolean {
         val r = redOf(color)
         val g = greenOf(color)
@@ -441,5 +454,7 @@ class PinionAriaDetector : MinigameAnalyzer {
         lastBar = null
         fishMisses = 0
         barMisses = 0
+        relaxedBarFrames = 0
+        noteGate.reset()
     }
 }

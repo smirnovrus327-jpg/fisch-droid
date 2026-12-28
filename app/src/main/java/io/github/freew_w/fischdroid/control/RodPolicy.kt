@@ -54,31 +54,35 @@ class FishTarget : RodPolicy {
 
 /**
  * Pinion's Aria: catch notes first; in Resonance the fish follows the bar, so the fish marker is
- * not a useful target. With no note visible, hold the bar where it is instead of drifting back to
- * the middle of the track.
+ * not a useful target. When a note leaves the band just before landing, stay under its last x;
+ * before the first note, hold the bar where it is.
  */
 class NoteFirstTarget : RodPolicy {
     private var holdX: Float? = null
+    private var lastNoteX: Float? = null
 
     override fun reset() {
         holdX = null
+        lastNoteX = null
     }
 
     override fun targetX(observation: MinigameObservation): Float? {
         val note = observation.notes.maxByOrNull { it.y }
         if (note != null) {
             holdX = null
+            lastNoteX = note.x.toFloat()
             return note.x.toFloat()
         }
         if (observation.resonance) {
             // A fixed target keeps the PD loop holding; targeting the live bar centre would read
             // as zero error and release.
             if (holdX == null) {
-                holdX = observation.bar?.center?.toFloat()
+                holdX = lastNoteX ?: observation.bar?.center?.toFloat()
             }
             return holdX
         }
         holdX = null
+        lastNoteX = null
         return observation.fish?.x?.toFloat()
     }
 }

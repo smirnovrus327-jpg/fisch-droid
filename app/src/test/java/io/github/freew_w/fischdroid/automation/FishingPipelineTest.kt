@@ -321,6 +321,30 @@ class FishingPipelineTest {
     }
 
     @Test
+    fun pinionResonanceStaysUnderANoteThatLeftTheBand() {
+        val pinion = settings.copy(rodProfile = RodProfile.PINION_ARIA)
+        pipeline.start()
+
+        // The bar is still short of the note (x = 800) when the note drops out of the band.
+        repeat(4) { index ->
+            pipeline.step(
+                FrameObservation(
+                    inMinigame = true,
+                    frameWidth = FRAME_WIDTH,
+                    frameHeight = FRAME_HEIGHT,
+                    bar = Bar(100, 300),
+                    notes = if (index < 2) listOf(Note(800, 700)) else emptyList(),
+                    resonance = true,
+                ),
+                pinion,
+                2_000L + index * 16L,
+            )
+        }
+
+        assertEquals(true, gestures.holds.last())
+    }
+
+    @Test
     fun genericProfileIgnoresNotes() {
         pipeline.start()
 
